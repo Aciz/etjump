@@ -65,6 +65,12 @@ private:
     BORDER = 3,
   };
 
+  enum class RingMode {
+    OFF  = 0, // regular strip only
+    RING = 1, // ring around CGaz 2 only
+    BOTH = 2,
+  };
+
   enum class CropStyle {
     OFF         = 0,
     IF_STRAFING = 1,
@@ -96,11 +102,23 @@ private:
     std::optional<float> minX;
     std::optional<float> maxX;
 
+    // ring around CGaz 2, in virtual screen coordinates
+    RingMode ringMode;
+    float viewYaw;
+    float ringX;
+    float ringY;
+    float ringRadius;
+    float ringArc; // visible span, radians
+
     std::vector<Snapzone> zones;
     std::array<vec4_t, 4> colors;
   };
 
   Snaphud snaphud{};
+
+  [[nodiscard]] int8_t zoneColorIndex(const Snapzone &zone) const;
+  void renderStrip() const;
+  void renderRing() const;
 
   int32_t lastUpdateTime{};
 

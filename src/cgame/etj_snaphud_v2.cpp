@@ -131,11 +131,20 @@ void SnaphudV2::updateSnaphud(const SnaphudData::State &s) {
 
   snaphud.style = static_cast<SnaphudStyle>(etj_drawSnapHUD.integer);
 
+  snaphud.ringMode   = static_cast<RingMode>(std::clamp(etj_snapHUDRing.integer, 0, 2));
+  snaphud.viewYaw    = DEG2RAD(s.pm.ps->viewangles[YAW]);
+  snaphud.ringRadius = std::clamp(etj_snapHUDRingRadius.value, 1.0f, static_cast<float>(SCREEN_HEIGHT));
+  snaphud.ringArc    = DEG2RAD(std::clamp(etj_snapHUDRingArc.value, 1.0f, 360.0f));
+  // same center CGaz 2 draws from
+  snaphud.ringX = etj_stretchCgaz.integer ? SCREEN_CENTER_X - SCREEN_OFFSET_X : SCREEN_CENTER_X;
+  snaphud.ringY = std::clamp(etj_CGaz2Y.value, 0.0f, static_cast<float>(SCREEN_HEIGHT));
+
   switch (snaphud.style) {
     case SnaphudStyle::EDGE:
       // FIXME: the unit of this cvar no longer really makes sense,
       // but by doing SHORT2RAD here, it behaves the same as with old hud
       snaphud.edgeThickness = SHORT2RAD(std::clamp(etj_snapHUDEdgeThickness.integer, 0, 128));
+      snaphud.borderOnly    = false;
       break;
     case SnaphudStyle::BORDER:
       snaphud.borderOnly = true;
@@ -211,16 +220,32 @@ bool SnaphudV2::beforeRender() {
 }
 
 void SnaphudV2::render() const {
+  if (snaphud.ringMode != RingMode::RING) {
+    renderStrip();
+  }
+
+  if (snaphud.ringMode != RingMode::OFF) {
+    renderRing();
+  }
+}
+
+int8_t SnaphudV2::zoneColorIndex(const Snapzone &zone) const {
+  int8_t colorIndex = zone.alt ? 1 : 0;
+
+  if (etj_snapHUDActiveIsPrimary.integer && snaphud.isCurrentAlt) {
+    colorIndex ^= 1;
+  }
+
+  if (etj_snapHUDHLActive.integer && zone.active) {
+    colorIndex += 2;
+  }
+
+  return colorIndex;
+}
+
+void SnaphudV2::renderStrip() const {
   for (const auto &zone : snaphud.zones) {
-    int8_t colorIndex = zone.alt ? 1 : 0;
-
-    if (etj_snapHUDActiveIsPrimary.integer && snaphud.isCurrentAlt) {
-      colorIndex ^= 1;
-    }
-
-    if (etj_snapHUDHLActive.integer && zone.active) {
-      colorIndex += 2;
-    }
+    const int8_t colorIndex = zoneColorIndex(zone);
 
     if (snaphud.style == SnaphudStyle::EDGE) {
       CG_FillAngleYawExt(zone.start, zone.start + snaphud.edgeThickness, snaphud.yaw, snaphud.y, snaphud.h, snaphud.fov,
@@ -232,6 +257,73 @@ void SnaphudV2::render() const {
                          snaphud.colors[colorIndex], snaphud.borderOnly, snaphud.borderThickness, snaphud.minX,
                          snaphud.maxX);
     }
+  }
+}
+
+// The strip bent into a ring around CGaz 2: view direction points up, and a
+// world yaw 'a' lands at screen angle 'viewYaw - a', matching the CGaz 2 lines.
+// Uses the strip settings: height is the ring thickness, FOV and crop don't apply.
+void SnaphudV2::renderRing() const {
+  const float rOuter = snaphud.ringRadius;
+  const float rInner = std::max(0.0f, rOuter - snaphud.h);
+
+  // edge thickness is an angle on the strip, keep the same on-screen width
+  const range_t edgeRange = AnglesToRange(0, snaphud.edgeThickness, 0, snaphud.fov);
+  const float ringEdge    = std::abs(edgeRange.x2 - edgeRange.x1) / rOuter;
+
+  if (etj_stretchCgaz.integer) {
+    ETJump_EnableWidthScale(false);
+  }
+
+  // only the part of the ring within 'ringArc' centered on view direction
+  const auto drawPiece = [&](const float a, const float b, const float *color) {
+    if (snaphud.borderOnly) {
+      drawRingSectorBorder(snaphud.ringX, snaphud.ringY, rInner, rOuter, a, b, snaphud.borderThickness, color);
+    } else {
+      drawRingSector(snaphud.ringX, snaphud.ringY, rInner, rOuter, a, b, color);
+    }
+  };
+
+  // only the part of the ring within 'ringArc' centered on view direction
+  const float halfArc = snaphud.ringArc * 0.5f;
+  const auto drawArc  = [&](const float a, const float b, const float *color) {
+    if (snaphud.ringArc >= 2 * M_PIf) {
+      drawPiece(a, b, color);
+      return;
+    }
+
+    // normalize to [-pi, pi), a piece past pi wraps around to the other side
+    const float lo = AngleNormalizePI(a);
+    const float hi = lo + (b - a);
+
+    for (const float shift : {0.0f, -2 * M_PIf}) {
+      const float clipLo = std::max(lo + shift, -halfArc);
+      const float clipHi = std::min(hi + shift, halfArc);
+
+      if (clipHi > clipLo) {
+        drawPiece(clipLo, clipHi, color);
+      }
+    }
+  };
+
+  for (const auto &zone : snaphud.zones) {
+    const float *color = snaphud.colors[zoneColorIndex(zone)];
+
+    // world angles grow counter-clockwise, screen angles clockwise
+    const float start = snaphud.viewYaw - zone.end;
+    const float end   = snaphud.viewYaw - zone.start;
+
+    if (snaphud.style == SnaphudStyle::EDGE) {
+      const float edge = std::min(ringEdge, end - start);
+      drawArc(start, start + edge, color);
+      drawArc(end - edge, end, color);
+    } else {
+      drawArc(start, end, color);
+    }
+  }
+
+  if (etj_stretchCgaz.integer) {
+    ETJump_EnableWidthScale(true);
   }
 }
 

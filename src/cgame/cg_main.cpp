@@ -652,6 +652,9 @@ vmCvar_t etj_snapHUDBorderThickness;
 vmCvar_t etj_snapHUDActiveIsPrimary;
 vmCvar_t etj_snapHUDCrop;
 vmCvar_t etj_snapHUDCropOffsets;
+vmCvar_t etj_snapHUDRing;
+vmCvar_t etj_snapHUDRingRadius;
+vmCvar_t etj_snapHUDRingArc;
 
 vmCvar_t etj_gunSway;
 vmCvar_t etj_drawScoreboardInactivity;
@@ -1277,6 +1280,9 @@ cvarTable_t cvarTable[] = {
   {&etj_snapHUDActiveIsPrimary,        "etj_snapHUDActiveIsPrimary",        "0",                      CVAR_ARCHIVE             },
   {&etj_snapHUDCrop,                   "etj_snapHUDCrop",                   "0",                      CVAR_ARCHIVE             },
   {&etj_snapHUDCropOffsets,            "etj_snapHUDCropOffsets",            "0 0",                    CVAR_ARCHIVE             },
+  {&etj_snapHUDRing,                   "etj_snapHUDRing",                   "0",                      CVAR_ARCHIVE             },
+  {&etj_snapHUDRingRadius,             "etj_snapHUDRingRadius",             "100",                    CVAR_ARCHIVE             },
+  {&etj_snapHUDRingArc,                "etj_snapHUDRingArc",                "360",                    CVAR_ARCHIVE             },
 
   {&etj_gunSway,                       "etj_gunSway",                       "1",                      CVAR_ARCHIVE             },
   {&etj_drawScoreboardInactivity,      "etj_drawScoreboardInactivity",      "1",                      CVAR_ARCHIVE             },
