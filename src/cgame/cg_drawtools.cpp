@@ -213,6 +213,141 @@ range_t AnglesToRange(float start, float end, float yaw, float fov) {
   return ret;
 }
 
+// draws a convex quad as a 2D polygon, points are in virtual screen coordinates
+// and 'alpha' scales the color alpha per vertex
+static void drawQuad2D(const vec2_t (&pts)[4], const float (&alpha)[4], const vec4_t color) {
+  polyVert_t verts[4]{};
+
+  for (int32_t i = 0; i < 4; i++) {
+    float x = pts[i][0];
+    float y = pts[i][1];
+    CG_AdjustFrom640(&x, &y, nullptr, nullptr);
+
+    verts[i].xyz[0] = x;
+    verts[i].xyz[1] = y;
+
+    for (int32_t c = 0; c < 3; c++) {
+      verts[i].modulate[c] = static_cast<byte>(std::clamp(color[c], 0.0f, 1.0f) * 255.0f);
+    }
+
+    verts[i].modulate[3] = static_cast<byte>(std::clamp(color[3] * alpha[i], 0.0f, 1.0f) * 255.0f);
+  }
+
+  // 2D shaders are face culled, so match the winding of the engine's own
+  // stretch pics (positive signed area with y pointing down)
+  float area = 0;
+
+  for (int32_t i = 0; i < 4; i++) {
+    const int32_t j  = (i + 1) % 4;
+    area            += (verts[i].xyz[0] * verts[j].xyz[1]) - (verts[j].xyz[0] * verts[i].xyz[1]);
+  }
+
+  if (area < 0) {
+    std::swap(verts[1], verts[3]);
+  }
+
+  trap_R_Add2dPolys(verts, 4, cgs.media.whiteShader);
+}
+
+// Draws a ring sector (annulus slice) as real polygons, so the arc is smooth
+// at any resolution instead of being stamped pixel by pixel.
+// Angles are in radians, measured clockwise from screen up, 'start' < 'end'.
+// The curved edges get a ~1px alpha feather for anti-aliasing,
+// since 2D drawing has no multisampling.
+void drawRingSector(const float cx, const float cy, float rInner, float rOuter, const float start, const float end,
+                    const vec4_t color) {
+  if (end <= start || rOuter <= rInner || rOuter <= 0) {
+    return;
+  }
+
+  const float feather = 1.0f / cgs.screenYScale;
+  float alpha         = 1.0f;
+
+  // thinner than the feather, fade it out instead of drawing it wider
+  if (rOuter - rInner < feather) {
+    alpha           = (rOuter - rInner) / feather;
+    const float mid = (rInner + rOuter) * 0.5f;
+    rInner          = mid - (feather * 0.5f);
+    rOuter          = mid + (feather * 0.5f);
+  }
+
+  // feathered inner edge, solid core, feathered outer edge
+  const float radii[4]  = {std::max(0.0f, rInner - (feather * 0.5f)), rInner + (feather * 0.5f),
+                           rOuter - (feather * 0.5f), rOuter + (feather * 0.5f)};
+  const float alphas[4] = {rInner > 0 ? 0.0f : alpha, alpha, alpha, 0.0f};
+
+  // keep the chord error below a quarter of a real pixel
+  const float radiusPx = radii[3] * cgs.screenYScale;
+  const float maxStep  = radiusPx > 0.25f ? 2.0f * std::acos(1.0f - (0.25f / radiusPx)) : M_PI_2f;
+  const auto steps     = static_cast<int32_t>(std::max(1.0f, std::ceil((end - start) / maxStep)));
+
+  float sin0 = std::sin(start);
+  float cos0 = std::cos(start);
+
+  for (int32_t i = 1; i <= steps; i++) {
+    const float t    = start + ((end - start) * static_cast<float>(i) / static_cast<float>(steps));
+    const float sin1 = std::sin(t);
+    const float cos1 = std::cos(t);
+
+    for (int32_t band = 0; band < 3; band++) {
+      const float r0 = radii[band];
+      const float r1 = radii[band + 1];
+
+      if (r1 <= r0) {
+        continue;
+      }
+
+      const vec2_t pts[4] = {
+        {cx + (r0 * sin0), cy - (r0 * cos0)},
+        {cx + (r0 * sin1), cy - (r0 * cos1)},
+        {cx + (r1 * sin1), cy - (r1 * cos1)},
+        {cx + (r1 * sin0), cy - (r1 * cos0)}
+      };
+      const float a[4] = {alphas[band], alphas[band], alphas[band + 1], alphas[band + 1]};
+
+      drawQuad2D(pts, a, color);
+    }
+
+    sin0 = sin1;
+    cos0 = cos1;
+  }
+}
+
+// outline of a ring sector, with the borders drawn inside the sector
+void drawRingSectorBorder(const float cx, const float cy, const float rInner, const float rOuter, const float start,
+                          const float end, const float thickness, const vec4_t color) {
+  if (end <= start || rOuter <= rInner) {
+    return;
+  }
+
+  const float t = std::min(thickness, (rOuter - rInner) * 0.5f);
+
+  drawRingSector(cx, cy, rInner, rInner + t, start, end, color);
+  drawRingSector(cx, cy, rOuter - t, rOuter, start, end, color);
+
+  // radial edges, offset towards the inside of the sector along the tangent
+  const auto radialEdge = [&](const float angle, const float offset) {
+    const float s       = std::sin(angle);
+    const float c       = std::cos(angle);
+    const float r0      = rInner + t;
+    const float r1      = rOuter - t;
+    const vec2_t pts[4] = {
+      {cx + (r0 * s),                cy - (r0 * c)               },
+      {cx + (r1 * s),                cy - (r1 * c)               },
+      {cx + (r1 * s) + (offset * c), cy - (r1 * c) + (offset * s)},
+      {cx + (r0 * s) + (offset * c), cy - (r0 * c) + (offset * s)}
+    };
+    constexpr float a[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+
+    drawQuad2D(pts, a, color);
+  };
+
+  if (rOuter - rInner > 2 * t) {
+    radialEdge(start, t);
+    radialEdge(end, -t);
+  }
+}
+
 void drawLineDDA(float x0, float y0, float x1, float y1, const vec4_t color) {
   drawLineDDA(x0, y0, x1, y1, 1, color);
 }

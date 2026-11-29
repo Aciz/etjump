@@ -2674,6 +2674,9 @@ extern vmCvar_t etj_snapHUDBorderThickness;
 extern vmCvar_t etj_snapHUDActiveIsPrimary;
 extern vmCvar_t etj_snapHUDCrop;
 extern vmCvar_t etj_snapHUDCropOffsets;
+extern vmCvar_t etj_snapHUDRing;
+extern vmCvar_t etj_snapHUDRingRadius;
+extern vmCvar_t etj_snapHUDRingArc;
 
 extern vmCvar_t etj_gunSway;
 extern vmCvar_t etj_drawScoreboardInactivity;
@@ -2876,6 +2879,9 @@ void drawLineDDA(float x0, float y0, float x1, float y1, const vec4_t color);
 void drawLineDDA(float x0, float y0, float x1, float y1, float w, const vec4_t color);
 void drawLineWu(float x0, float y0, float x1, float y1, float w, const vec4_t color);
 void drawLineWu(float x0, float y0, float x1, float y1, const vec4_t color);
+void drawRingSector(float cx, float cy, float rInner, float rOuter, float start, float end, const vec4_t color);
+void drawRingSectorBorder(float cx, float cy, float rInner, float rOuter, float start, float end, float thickness,
+                          const vec4_t color);
 void DrawTriangle(float x, float y, float w, float h, float lineW, float angle, bool fill, const vec4_t color,
                   const vec4_t fillColor = nullptr);
 float AngleToScreenX(float angle, float fov);

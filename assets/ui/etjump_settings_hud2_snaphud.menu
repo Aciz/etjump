@@ -74,6 +74,11 @@ menuDef {
         MULTI               (SETTINGS_ITEM_POS(14), "Crop snaphud:", 0.2, SETTINGS_ITEM_H, "etj_snapHUDCrop", cvarFloatList { "No" 0 "When strafing" 1 "Always" 2 }, "Crop snaphud drawing from crosshair against the current strafe direction\netj_snapHUDCrop")
         // this should technically be a numericfield, but it does not allow for whitespace,	and I'm not sure if it's a good idea to allow that
         CACHEDEDITFIELD_EXT (SETTINGS_EF_POS(15), "Crop offsets:", 0.2, SETTINGS_ITEM_H, "etj_snapHUDCropOffsets", SETTINGS_EF_MAXCHARS, SETTINGS_EF_MAXPAINTCHARS, "Offset the cropping point from center/edge of the screen, respectively\nYou must give this cvar two values, separated by space\netj_snapHUDCropOffsets")
+        MULTI               (SETTINGS_ITEM_POS(16), "Snaphud ring:", 0.2, SETTINGS_ITEM_H, "etj_snapHUDRing", cvarFloatList { "No" 0 "Ring only" 1 "Strip and ring" 2 }, "Draw snaphud as a ring around CGaz 2, using the same zones and colors\netj_snapHUDRing")
+        CVARINTLABEL        (SETTINGS_ITEM_POS(17), "etj_snapHUDRingRadius", 0.2, ITEM_ALIGN_RIGHT, $evalfloat(SLIDER_LABEL_X), SETTINGS_ITEM_H)
+        SLIDER              (SETTINGS_ITEM_POS(17), "Snaphud ring radius:", 0.2, SETTINGS_ITEM_H, etj_snapHUDRingRadius 100 10 240 5, "Sets outer radius of snaphud ring, snaphud height sets its thickness\netj_snapHUDRingRadius")
+        CVARINTLABEL        (SETTINGS_ITEM_POS(18), "etj_snapHUDRingArc", 0.2, ITEM_ALIGN_RIGHT, $evalfloat(SLIDER_LABEL_X), SETTINGS_ITEM_H)
+        SLIDER              (SETTINGS_ITEM_POS(18), "Snaphud ring arc:", 0.2, SETTINGS_ITEM_H, etj_snapHUDRingArc 360 30 360 10, "Visible part of snaphud ring in degrees, centered on view direction, 180 = upper half\netj_snapHUDRingArc")
 
     LOWERBUTTON(1, "BACK", close MENU_NAME; open etjump)
     LOWERBUTTON(2, "WRITE CONFIG", clearfocus; uiScript uiPreviousMenu MENU_NAME; open etjump_settings_popup_writeconfig)
